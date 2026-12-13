@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/chityalavishal/k8s-gitops-monitoring
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest && python -m pytest
+      - run: docker build -t $IMAGE:${{ github.sha }} .
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          version: v0.69.3
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker push $IMAGE:${{ github.sha }}
+      - name: Update image tag for Argo CD
+        run: |
+          sed -i 's|^tag:.*|tag: "${{ github.sha }}"|' chart/values.yaml
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git commit -am "Update image tag"
+          git push

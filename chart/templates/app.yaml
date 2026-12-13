@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-app
+spec:
+  selector:
+    matchLabels: {app: flask-app}
+  template:
+    metadata:
+      labels: {app: flask-app}
+    spec:
+      containers:
+        - name: flask-app
+          image: "{{ .Values.image }}:{{ .Values.tag }}"
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet: {path: /health, port: 5000}
+          livenessProbe:
+            httpGet: {path: /health, port: 5000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-app
+  labels: {app: flask-app}
+spec:
+  selector: {app: flask-app}
+  ports:
+    - name: http
+      port: 80
+      targetPort: 5000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: flask-app
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: flask-app}
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 60}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: flask-app
+  labels: {release: monitoring}
+spec:
+  selector:
+    matchLabels: {app: flask-app}
+  endpoints:
+    - port: http
+      path: /metrics

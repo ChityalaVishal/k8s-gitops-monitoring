@@ -7,4 +7,4 @@ COPY app.py .
 RUN useradd --uid 10001 --no-create-home appuser
 USER 10001
 EXPOSE 5000
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "app:app"]
+CMD ["gunicorn", "--worker-class", "gthread", "--threads", "4", "--bind", "0.0.0.0:5000", "app:app"]
